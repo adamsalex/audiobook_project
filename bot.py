@@ -7,7 +7,7 @@ from aiogram.types import FSInputFile, InlineKeyboardMarkup, InlineKeyboardButto
 from converter import convert_book_to_audio
 
 # --- ВАШ ТОКЕН ---
-TOKEN = "8368556504:AAFHU4mE4fyFhYTyfGGtZKE2OcyNRc_k2n0"
+TOKEN = "xx"
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
