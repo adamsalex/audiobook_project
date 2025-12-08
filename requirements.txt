@@ -2,3 +2,4 @@ edge-tts
 pydub
 beautifulsoup4
 lxml
+aiogram
