@@ -7,12 +7,12 @@ from aiogram.types import FSInputFile, InlineKeyboardMarkup, InlineKeyboardButto
 from converter import convert_book_to_audio
 
 # --- ВАШ ТОКЕН ---
-TOKEN = "ВСТАВЬТЕ_ВАШ_ТОКЕН_ЗДЕСЬ"
+TOKEN = "8368556504:AAFHU4mE4fyFhYTyfGGtZKE2OcyNRc_k2n0"
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
 
-# Словарь для управления состоянием: {user_id: {"is_running": True, "task": ...}}
+# Словарь для управления состоянием: {user_id: {"is_running": True}}
 active_users = {}
 
 if not os.path.exists("downloads"):
@@ -40,7 +40,7 @@ async def stop_handler(callback: types.CallbackQuery):
     if user_id in active_users:
         # Ставим флаг остановки
         active_users[user_id]["is_running"] = False
-        await callback.message.edit_text("🛑 Процесс остановлен. Файлы удаляются...")
+        await callback.message.edit_text("🛑 Процесс остановлен. Удаляю файлы...")
 
         # Удаляем папку пользователя
         user_dir = f"downloads/{user_id}"
@@ -62,7 +62,7 @@ async def handle_document(message: types.Message):
 
     user_id = message.from_user.id
 
-    # Если уже что-то делает - не даем запустить второе
+    # Если уже что-то делает
     if user_id in active_users:
         await message.answer("⚠️ Вы уже конвертируете книгу. Сначала нажмите Стоп.")
         return
@@ -76,37 +76,44 @@ async def handle_document(message: types.Message):
 
     file_path = os.path.join(user_dir, doc.file_name)
 
-    # Сообщение статуса (будем его обновлять)
+    # Сообщение статуса
     status_msg = await message.answer("📥 Скачиваю...", reply_markup=get_stop_keyboard())
 
-    await bot.download_file(await bot.get_file(doc.file_id).file_path, file_path)
+    # --- ИСПРАВЛЕННЫЙ БЛОК СКАЧИВАНИЯ ---
+    try:
+        file_info = await bot.get_file(doc.file_id)
+        await bot.download_file(file_info.file_path, file_path)
+    except Exception as e:
+        await status_msg.edit_text(f"❌ Ошибка скачивания: {e}")
+        del active_users[user_id]
+        return
 
-    # Функция проверки отмены (передаем её в конвертер)
+    # ------------------------------------
+
+    # Функция проверки отмены
     async def check_stop():
         return user_id not in active_users or not active_users[user_id]["is_running"]
 
     try:
-        await status_msg.edit_text("⚙️ Анализирую книгу и считаю время...", reply_markup=get_stop_keyboard())
+        await status_msg.edit_text("⚙️ Анализирую книгу...", reply_markup=get_stop_keyboard())
 
         # Запуск конвертера
         async for audio_path, status_text in convert_book_to_audio(file_path, user_id, check_stop):
 
-            # 1. Обновляем статус (время, прогресс)
-            # try-except чтобы не падало, если сообщение не изменилось
+            # Обновляем статус (игнорируем ошибки, если текст не изменился)
             try:
                 await status_msg.edit_text(status_text, parse_mode="HTML", reply_markup=get_stop_keyboard())
             except:
                 pass
 
-            # 2. Отправляем аудио
-            audio_file = FSInputFile(audio_path)
-            await message.answer_audio(audio_file, caption=os.path.basename(audio_path))
-
-            # 3. УДАЛЯЕМ ФАЙЛ СРАЗУ ПОСЛЕ ОТПРАВКИ
+            # Отправляем аудио
             if os.path.exists(audio_path):
+                audio_file = FSInputFile(audio_path)
+                await message.answer_audio(audio_file, caption=os.path.basename(audio_path))
+                # Удаляем файл сразу
                 os.remove(audio_path)
 
-        # Если дошли до конца и не отменили
+        # Финал
         if user_id in active_users and active_users[user_id]["is_running"]:
             await status_msg.edit_text("🎉 Готово! Приятного прослушивания.")
             # Чистим исходник
@@ -122,7 +129,7 @@ async def handle_document(message: types.Message):
 
 
 async def main():
-    print("🤖 Бот запущен (версия 2.0 с таймером и очисткой)...")
+    print("🤖 Бот запущен (версия 2.1 - Fix download)...")
     await dp.start_polling(bot)
 
 
