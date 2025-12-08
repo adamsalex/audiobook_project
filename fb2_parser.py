@@ -4,69 +4,52 @@ from bs4 import BeautifulSoup
 class FB2Book:
     def __init__(self, filepath):
         self.filepath = filepath
-        self.title = "Неизвестная книга"
-        self.chapters = []  # Сюда сложим текст по главам
-
+        self.title = "Без названия"
+        self.chapters = []
         self._parse()
 
     def _parse(self):
-        print(f"📖 Открываю книгу: {self.filepath}...")
+        print(f"📖 [Parser] Открываю: {self.filepath}")
 
-        with open(self.filepath, 'r', encoding='utf-8') as f:
-            # lxml - самый быстрый парсер для XML
-            soup = BeautifulSoup(f, 'xml')
+        # Используем 'rb', чтобы BS4 сам определил кодировку (UTF-8 или Win-1251)
+        with open(self.filepath, 'rb') as f:
+            soup = BeautifulSoup(f, 'xml')  # Используем парсер lxml
 
-            # 1. Достаем название
+        # 1. Название
         title_tag = soup.find('book-title')
         if title_tag:
             self.title = title_tag.text
 
-        print(f"Найдено название: {self.title}")
-
         # 2. Ищем тело книги
         body = soup.find('body')
         if not body:
-            print("❌ Ошибка: Тело книги (body) не найдено!")
+            print("❌ [Parser] Тело книги (body) не найдено!")
             return
 
-        # 3. Разбиваем на секции (главы)
-        # В FB2 главы лежат в тегах <section>
+        # 3. Ищем секции (главы)
         sections = body.find_all('section', recursive=False)
 
-        if not sections:
-            # Бывает, что секций нет, просто текст. Тогда берем всё body.
-            self.chapters.append(self._clean_text(body))
-        else:
+        if sections:
+            # СТАНДАРТНЫЙ ВАРИАНТ (есть главы)
+            print(f"✅ [Parser] Найдено глав (секций): {len(sections)}")
             for i, sec in enumerate(sections):
-                # Ищем заголовок главы
                 title_node = sec.find('title')
-                chapter_name = title_node.text if title_node else f"Глава {i + 1}"
-
-                # Достаем весь текст главы
+                chapter_name = title_node.text.strip() if title_node else f"Глава {i + 1}"
                 text_content = self._clean_text(sec)
 
-                # Сохраняем, если текст не пустой
-                if len(text_content) > 50:
-                    self.chapters.append({
-                        'title': chapter_name,
-                        'text': text_content
-                    })
-                    print(f"   -> Обработана {chapter_name} ({len(text_content)} символов)")
+                if len(text_content) > 10:
+                    self.chapters.append({'title': chapter_name, 'text': text_content})
+        else:
+            # ПЛАН Б (нет глав, текст просто кучей)
+            print("⚠️ [Parser] Секций не найдено. Читаю как одну главу.")
+            text_content = self._clean_text(body)
+            if len(text_content) > 10:
+                self.chapters.append({'title': 'Текст книги', 'text': text_content})
 
     def _clean_text(self, element):
-        """Вытаскивает чистый текст из тегов <p>"""
+        # Ищем все параграфы
         paragraphs = element.find_all('p')
-        # Соединяем параграфы через перенос строки
-        return "\n\n".join([p.text.strip() for p in paragraphs])
-
-
-# --- ТЕСТ ---
-if __name__ == "__main__":
-    # Укажите имя вашего файла!
-    book = FB2Book("book.fb2")
-
-    print(f"\nИтог: В книге '{book.title}' найдено {len(book.chapters)} глав.")
-
-    if len(book.chapters) > 0:
-        print("\n--- Пример текста из первой главы ---")
-        print(book.chapters[0]['text'][:200] + "...")
+        # Если параграфов нет, берем просто весь текст
+        if not paragraphs:
+            return element.text.strip()
+        return "\n\n".join([p.text.strip() for p in paragraphs if p.text])
